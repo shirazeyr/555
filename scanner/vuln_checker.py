@@ -9,10 +9,32 @@ from cryptography.hazmat.backends import default_backend
 class VulnChecker:
     def __init__(self, reporter):
         self.reporter = reporter
-        self.sensitive_paths = [
+        self.default_sensitive_paths = [
             '/.env', '/.git/', '/config.php', '/wp-config.php', '/admin/',
             '/wp-admin/', '/.htaccess', '/.git/config', '/api/v1/', '/swagger.json',
-            '/robots.txt'
+            '/robots.txt', '/.env.example', '/docker-compose.yml', '/phpinfo.php',
+            '/.old', '/.bak', '/config.php~', '/backup.zip', '/site.rar'
+        ]
+        self.fuzz_list = self.default_sensitive_paths + [
+            '/.git/index', '/.git/HEAD', '/.gitignore', '/.ssh/id_rsa', '/.aws/credentials',
+            '/config/database.yml', '/config/settings.py', '/web.config', '/php.ini',
+            '/error_log', '/access_log', '/wp-content/debug.log', '/yarn.lock', '/package-lock.json',
+            '/.env.local', '/.env.dev', '/.env.prod', '/.dockerignore', '/Dockerfile',
+            '/README.md', '/LICENSE', '/CONTRIBUTING.md', '/CHANGELOG.md',
+            '/api/v2/', '/api/v3/', '/v1/api', '/graphql', '/graphiql', '/playground',
+            '/server-status', '/server-info', '/phpmyadmin/', '/pma/', '/myadmin/',
+            '/elmah.axd', '/trace.axd', '/.DS_Store', '/Thumbs.db',
+            '/backup.sql', '/db.sql', '/dump.sql', '/data.zip', '/temp.zip',
+            '/.svn/', '/.hg/', '/CVS/', '/.bzr/',
+            '/api-docs', '/swagger-ui.html', '/v2/api-docs', '/swagger-resources',
+            '/id_rsa', '/id_dsa', '/id_ecdsa', '/id_ed25519',
+            '/.bash_history', '/.zsh_history', '/.mysql_history',
+            '/etc/passwd', '/etc/shadow', '/etc/group',
+            '/proc/self/environ', '/.ssh/known_hosts', '/.ssh/authorized_keys',
+            '/wp-config.php.bak', '/wp-config.php.old', '/wp-config.php.save',
+            '/index.php.bak', '/index.php.old', '/index.php~',
+            '/scripts/setup.php', '/install.php', '/upgrade.php',
+            '/test.php', '/info.php', '/temp.php', '/shell.php'
         ]
 
     async def check_security_headers(self, session, url):
@@ -52,15 +74,18 @@ class VulnChecker:
             pass
         return None
 
-    async def check_sensitive_paths(self, session, url, custom_wordlist=None):
+    async def check_sensitive_paths(self, session, url, custom_wordlist=None, use_fuzz=False):
         self.reporter.print_status(f"در حال بررسی مسیرهای حساس برای {url}...", "info")
-        paths = self.sensitive_paths
+
         if custom_wordlist:
             try:
                 with open(custom_wordlist, 'r') as f:
-                    paths = list(set(paths + [line.strip() for line in f if line.strip()]))
+                    paths = [line.strip() for line in f if line.strip()]
             except Exception as e:
                 self.reporter.print_status(f"خطا در خواندن Wordlist: {str(e)}", "error")
+                paths = self.fuzz_list if use_fuzz else self.default_sensitive_paths
+        else:
+            paths = self.fuzz_list if use_fuzz else self.default_sensitive_paths
 
         tasks = []
         for path in paths:
@@ -115,13 +140,13 @@ class VulnChecker:
 
         return results
 
-    async def run(self, url, custom_wordlist=None):
+    async def run(self, url, custom_wordlist=None, use_fuzz=False):
         hostname = url.split('//')[-1].split('/')[0]
         async with aiohttp.ClientSession() as session:
             # Run robots check and path check concurrently
             robots_task = self.check_robots_txt(session, url)
             headers_task = self.check_security_headers(session, url)
-            paths_task = self.check_sensitive_paths(session, url, custom_wordlist)
+            paths_task = self.check_sensitive_paths(session, url, custom_wordlist, use_fuzz)
 
             robots, headers, paths = await asyncio.gather(robots_task, headers_task, paths_task)
 
