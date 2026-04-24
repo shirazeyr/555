@@ -54,6 +54,16 @@ class Reporter:
             f.write(f"تاریخ اسکن: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n\n")
 
             for section, data in results.items():
+                # Special handling for GraphQL Schema to avoid cluttering MD
+                if section == "graphql_analysis" and isinstance(data, dict):
+                    f.write(f"## تحلیل GraphQL\n")
+                    f.write(f"- **Introspection فعال است**: {data.get('introspection_enabled')}\n")
+                    f.write(f"### فیلدها و موجودیت‌های حساس یافت شده:\n")
+                    for item in data.get('sensitive_elements', []):
+                        f.write(f"- [{item['type']}] **{item['field']}**: {item.get('description')}\n")
+                    f.write(f"\n*نکته: Schema کامل در فایل JSON ذخیره شده است.*\n\n")
+                    continue
+
                 f.write(f"## {section}\n")
                 if isinstance(data, list):
                     for item in data:
@@ -79,6 +89,8 @@ class Reporter:
             f.write("۱. **هدرهای امنیتی**: هدرهای مفقود را در تنظیمات وب‌سرور اضافه کنید.\n")
             f.write("۲. **مسیرهای حساس**: دسترسی به فایل‌های تنظیمات و پوشه‌های مدیریتی را محدود کنید.\n")
             f.write("۳. **API**: محدودیت درخواست (Rate Limiting) را فعال کنید.\n")
+            f.write("۴. **GraphQL**: در محیط Production قابلیت Introspection را غیرفعال کنید.\n")
+            f.write("۵. **احراز هویت**: از رمزهای عبور قوی و احراز هویت دو مرحله‌ای (2FA) استفاده کنید.\n")
 
         self.print_status(f"گزارش Markdown ذخیره شد: {filepath}", "success")
         return filepath

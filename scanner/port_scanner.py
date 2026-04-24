@@ -1,12 +1,22 @@
 import socket
 import asyncio
 import nmap
+import os
+import sys
 from concurrent.futures import ThreadPoolExecutor
 
 class PortScanner:
     def __init__(self, reporter):
         self.reporter = reporter
         self.common_ports = [21, 22, 23, 25, 53, 80, 110, 139, 143, 443, 445, 1433, 1521, 3306, 3389, 5432, 8080, 8443]
+        self.nmap_paths = [
+            'nmap', # Default in PATH
+            'C:\\Program Files (x86)\\Nmap\\nmap.exe',
+            'C:\\Program Files\\Nmap\\nmap.exe',
+            '/usr/bin/nmap',
+            '/usr/local/bin/nmap',
+            '/opt/local/bin/nmap'
+        ]
 
     async def scan_port(self, host, port):
         try:
@@ -30,10 +40,26 @@ class PortScanner:
 
         return open_ports
 
+    def _get_nmap_instance(self):
+        for path in self.nmap_paths:
+            try:
+                # If path is 'nmap', it just uses whatever is in PATH.
+                # If it's a full path, we check if it exists before trying.
+                if os.path.isabs(path) and not os.path.exists(path):
+                    continue
+
+                nm = nmap.PortScanner(nmap_search_path=(path,))
+                return nm
+            except:
+                continue
+
+        # Last resort: try default initialization
+        return nmap.PortScanner()
+
     def nmap_scan(self, host):
         self.reporter.print_status(f"Starting deep Nmap scan on {host}...", "info")
         try:
-            nm = nmap.PortScanner()
+            nm = self._get_nmap_instance()
             # -sV: Service version detection, -T4: Faster execution
             nm.scan(host, arguments='-sV -T4')
 
