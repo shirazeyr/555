@@ -53,7 +53,12 @@ class Reporter:
             f.write(f"# گزارش اسکن امنیتی برای {target}\n")
             f.write(f"تاریخ اسکن: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n\n")
 
+            if results.get("waf_detected"):
+                 f.write(f"### [!] هشدار: {results['waf_detected']}\n\n")
+
             for section, data in results.items():
+                if section == "waf_detected":
+                    continue
                 f.write(f"## {section}\n")
                 if isinstance(data, list):
                     for item in data:
@@ -86,8 +91,11 @@ class Reporter:
     def print_summary(self, results):
         self.print_status("خلاصه نتایج اسکن", "header")
         for section, data in results.items():
-            if section in ["target", "timestamp"]:
-                self.print_status(f"{section}: {data}", "info")
+            if section in ["target", "timestamp", "waf_detected"]:
+                if section == "waf_detected" and data:
+                     self.print_status(f"هشدار WAF: {data}", "warning")
+                else:
+                    self.print_status(f"{section}: {data}", "info")
                 continue
 
             if isinstance(data, (list, dict)):

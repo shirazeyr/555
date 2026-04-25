@@ -3,3 +3,4 @@ beautifulsoup4==4.12.3
 python-nmap==0.7.1
 colorama==0.4.6
 cryptography==44.0.0
+tqdm==4.66.1
