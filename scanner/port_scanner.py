@@ -1,28 +1,41 @@
 import socket
 import asyncio
 import nmap
+import random
 from concurrent.futures import ThreadPoolExecutor
+from tqdm import tqdm
 
 class PortScanner:
     def __init__(self, reporter):
         self.reporter = reporter
         self.common_ports = [21, 22, 23, 25, 53, 80, 110, 139, 143, 443, 445, 1433, 1521, 3306, 3389, 5432, 8080, 8443]
+        self.semaphore = asyncio.Semaphore(50) # Limit concurrent tasks
 
-    async def scan_port(self, host, port):
-        try:
-            # Use asyncio to perform a non-blocking connection check
-            conn = asyncio.open_connection(host, port)
-            reader, writer = await asyncio.wait_for(conn, timeout=1.0)
-            writer.close()
-            await writer.wait_closed()
-            return port, True
-        except:
-            return port, False
+    async def scan_port(self, host, port, pbar):
+        async with self.semaphore:
+            try:
+                # Adaptive delay with jitter (updated to 0.3s - 0.8s as per agreement)
+                await asyncio.sleep(random.uniform(0.3, 0.8))
+
+                # Use asyncio to perform a non-blocking connection check
+                conn = asyncio.open_connection(host, port)
+                reader, writer = await asyncio.wait_for(conn, timeout=1.5)
+                writer.close()
+                await writer.wait_closed()
+                pbar.update(1)
+                return port, True
+            except:
+                pbar.update(1)
+                return port, False
 
     async def fast_scan(self, host):
         self.reporter.print_status(f"Starting fast port scan on {host}...", "info")
-        tasks = [self.scan_port(host, port) for port in self.common_ports]
+
+        pbar = tqdm(total=len(self.common_ports), desc="Scanning Ports", unit="port", leave=False)
+        tasks = [self.scan_port(host, port, pbar) for port in self.common_ports]
         results = await asyncio.gather(*tasks)
+        pbar.close()
+
         open_ports = [port for port, is_open in results if is_open]
 
         for port in open_ports:
